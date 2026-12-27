@@ -368,16 +368,6 @@
             font-weight: 600;
         }
 
-        .trace-link {
-            color: #2563eb;
-            text-decoration: none;
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            gap: 5px;
-            margin-top: 8px;
-        }
-
         /* NEW: Prescription upload styles */
         .prescription-upload-premium {
             background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
@@ -439,14 +429,14 @@
         }
 
         .prescription-status.valid {
-            background: rgba(16, 185, 129, 0.2);
-            color: #10b981;
+            background: #d1fae5;
+            color: #065f46;
             display: block;
         }
 
         .prescription-status.invalid {
-            background: rgba(239, 68, 68, 0.2);
-            color: #ef4444;
+            background: #fee2e2;
+            color: #991b1b;
             display: block;
         }
 
@@ -1207,6 +1197,11 @@
         return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    // Some server messages already start with ❌
+    function withoutCross(message) {
+        return String(message ?? '').replace(/^❌\s*/, '');
+    }
+
     // Message functions
     function addMessage(sender, text, isAgentTrace = false, isOrderSummary = false) {
         const messageDiv = document.createElement('div');
@@ -1232,14 +1227,13 @@
         }
     }
 
-    function addAgentTrace(agentName, action, decision, traceUrl = null) {
+    function addAgentTrace(agentName, action, decision) {
         const traceHtml = `
             <div class="agent-name">
                 <i class="fas fa-robot"></i> ${escapeHtml(agentName)}
             </div>
             <div>Action: ${escapeHtml(action)}</div>
             <div class="agent-decision">${escapeHtml(decision)}</div>
-            ${traceUrl ? `<a href="${escapeHtml(traceUrl)}" target="_blank" rel="noopener" class="trace-link"><i class="fas fa-external-link-alt"></i> View Trace</a>` : ''}
         `;
         addMessage('avatar', traceHtml, true);
     }
@@ -1838,8 +1832,7 @@
                         addAgentTrace(
                             step.agent, 
                             step.action, 
-                            decision,
-                            result.traceUrl
+                            decision
                         );
                     });
                 }
@@ -1852,12 +1845,12 @@
                 }
                 
             } else {
-                addMessage('avatar', `❌ ${result.message}`);
+                addMessage('avatar', `❌ ${withoutCross(result.message)}`);
                 
                 // Show which agent rejected
                 if (result.chainOfThought && result.chainOfThought.length > 0) {
                     const lastStep = result.chainOfThought[result.chainOfThought.length - 1];
-                    addAgentTrace(lastStep.agent, lastStep.action, '❌ Rejected: ' + (lastStep.output?.message || lastStep.message || 'Unknown error'));
+                    addAgentTrace(lastStep.agent, lastStep.action, '❌ Rejected: ' + withoutCross(lastStep.output?.message || lastStep.message || 'Unknown error'));
                 }
             }
             
@@ -1896,10 +1889,6 @@
         successHtml += '</div>';
         
         addMessage('avatar', successHtml, false, true);
-        
-        if (orderResult.traceUrl) {
-            addAgentTrace('System', 'View Trace', 'Click to see agent decisions', orderResult.traceUrl);
-        }
     }
 
     function showQRCode(amount, paymentQr) {
@@ -2060,14 +2049,14 @@
                 
             } else {
                 status.className = 'prescription-status invalid';
-                status.innerHTML = `<i class="fas fa-times-circle"></i> ${escapeHtml(result.message)}`;
+                status.innerHTML = `<i class="fas fa-times-circle"></i> ${escapeHtml(withoutCross(result.message))}`;
                 
                 // Reset validation status
                 currentOrder.prescriptionValidated = false;
                 prescriptionValidated = false;
                 
                 // Show specific error message in chat
-                addMessage('avatar', `❌ ${result.message} Please try again with the correct prescription.`);
+                addMessage('avatar', `❌ ${withoutCross(result.message)} Please try again with the correct prescription.`);
                 
                 validateBtn.disabled = false;
                 validateBtn.innerHTML = '<i class="fas fa-check-circle"></i> TRY AGAIN';
