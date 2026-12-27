@@ -7,13 +7,13 @@ A full-stack **AI-powered pharmacy management system** built with a multi-agent 
 ##  Features
 
 -  **Multi-Agent Orchestration** — Dedicated agents for Orders, Inventory, and Payments, coordinated by a central `AgentOrchestrator`
--  **Prescription Validation** — OCR-powered prescription scanning using Tesseract.js with intelligent field extraction
+-  **Prescription Check** — OCR check of the medicine name, strength, doctor and date using Tesseract.js
 -  **AI Chat Interface** — Conversational medicine ordering powered by OpenAI GPT
--  **Auto Refill Service** — LLM-driven automatic refill scheduling with configurable intervals
--  **Inventory Management** — Real-time stock checking with fuzzy medicine name matching
+-  **Auto Refill Service** — SMS reminders when a customer's medicine is about to run out
+-  **Inventory Management** — Stock is checked and reduced in one database transaction, so it cannot be oversold
 -  **SMS Notifications** — Order confirmations and refill alerts via Twilio
 -  **Observability** — Full trace and span logging via Langfuse for agent activity monitoring
--  **NLP Service** — Natural language processing for medicine name recognition and intent detection
+-  **NLP Service** — Understands misspelled medicine names, and asks before using a guess
 
 ---
 
@@ -52,44 +52,41 @@ A full-stack **AI-powered pharmacy management system** built with a multi-agent 
 ##  Project Structure
 
 ```
-Multi-Agentic-AI-Medical-Shop/
-│
+Multi-Agentic-AI-Medical-Shop-Project/
 ├── agents/
-│   ├── index.js               # AgentOrchestrator — coordinates all agents
-│   ├── orderAgent.js          # Validates and processes medicine orders
-│   ├── inventoryAgent.js      # Checks stock availability
-│   └── paymentAgent.js        # Handles payment processing
-│
+│   ├── index.js               # AgentOrchestrator: runs the agents in order
+│   ├── orderAgent.js          # Checks the order details
+│   ├── inventoryAgent.js      # Finds the medicine, checks stock, expiry and prescription
+│   └── paymentAgent.js        # Handles UPI and COD
 ├── config/
-│   ├── database.js            # MySQL connection pool setup
-│   └── observability.js       # Langfuse trace/span configuration
-│
+│   ├── database.js            # MySQL connection, creates and upgrades tables
+│   └── observability.js       # Langfuse tracing
+├── database/
+│   └── schema.sql             # Tables and sample medicines
 ├── services/
-│   ├── llmService.js          # OpenAI GPT integration for chat & medicine matching
-│   ├── nlpService.js          # NLP for intent detection and entity extraction
-│   └── autoRefillService.js   # Automated prescription refill scheduling
-│
-├── public/
-│   ├── index.html             # Frontend UI
-│   ├── styles.css             # Styles
-│   └── avatar-video.mp4       # Avatar animation asset
-│
-├── server.js                  # Express app entry point, API routes
-├── prescriptionValidator.js   # OCR-based prescription field extractor
-├── index.js                   # Alternate orchestrator (with PrescriptionAgent)
-├── test-refill.js             # Test script for the auto-refill service
-├── eng.traineddata            # Tesseract OCR language model (English)
-├── package.json
-└── .env                       # Environment variables (see setup below)
+│   ├── autoRefillService.js   # Refill reminders and purchase patterns
+│   ├── llmService.js          # OpenAI chat and medicine matching
+│   ├── nlpService.js          # Medicine names, typos and quantities
+│   ├── ocrService.js          # Reads text from images
+│   ├── orderStore.js          # Saves orders and reduces stock
+│   ├── prescriptionStore.js   # Remembers checked prescriptions
+│   └── smsService.js          # Twilio SMS
+├── public/                    # Web page and avatar video
+├── test/                      # Automated tests
+├── prescriptionValidator.js   # Prescription rules
+├── server.js                  # Express server and API routes
+├── test-refill.js             # Refill demo, sends no SMS
+├── eng.traineddata            # English OCR data
+└── .env.example               # Settings to copy into .env
 ```
 
 ---
 
 ##  Prerequisites
 
-- [Node.js](https://nodejs.org/) v18+
-- MySQL database (local or hosted, e.g. [FreeSQLDatabase](https://www.freesqldatabase.com/))
-- [OpenAI API Key](https://platform.openai.com/)
+- [Node.js](https://nodejs.org/) v20+
+- MySQL 8 or MariaDB
+- [OpenAI API Key](https://platform.openai.com/) (optional)
 - [Twilio Account](https://www.twilio.com/) (for SMS — optional)
 - [Langfuse Account](https://langfuse.com/) (for observability — optional)
 
@@ -97,71 +94,31 @@ Multi-Agentic-AI-Medical-Shop/
 
 ##  Installation
 
-1. **Clone the repository**
+1. **Clone the repository and install packages**
    ```bash
-   git clone https://github.com/your-username/Multi-Agentic-AI-Medical-Shop.git
-   cd Multi-Agentic-AI-Medical-Shop
-   ```
-
-2. **Install dependencies**
-   ```bash
+   git clone https://github.com/Chetan-1503/Multi-Agentic-AI-Medical-Shop-Project.git
+   cd Multi-Agentic-AI-Medical-Shop-Project
    npm install
    ```
 
-3. **Configure environment variables**
-
-   Create a `.env` file in the root directory (see `.env.example` below):
-
-   ```env
-   # Database
-   DB_HOST=your_db_host
-   DB_NAME=your_db_name
-   DB_USER=your_db_user
-   DB_PASSWORD=your_db_password
-   DB_PORT=3306
-
-   # OpenAI
-   OPENAI_API_KEY=your_openai_api_key
-   OPENAI_CHAT_MODEL=gpt-3.5-turbo
-   OPENAI_MED_MATCH_MODEL=gpt-4o-mini
-
-   # Twilio (optional)
-   TWILIO_ACCOUNT_SID=your_account_sid
-   TWILIO_AUTH_TOKEN=your_auth_token
-   TWILIO_PHONE_NUMBER=+1xxxxxxxxxx
-
-   # Langfuse (optional)
-   LANGFUSE_PUBLIC_KEY=your_public_key
-   LANGFUSE_SECRET_KEY=your_secret_key
-   LANGFUSE_HOST=https://cloud.langfuse.com
-
-   # Auto Refill
-   ENABLE_AUTO_REFILL=true
-   REFILL_CHECK_INTERVAL=24
-
-   # Server
-   PORT=3000
-   APP_URL=http://localhost:3000
-   ```
-
-   >  **Never commit your `.env` file.** Add it to `.gitignore`.
-
-4. **Set up the database**
-
-   Create the required tables in your MySQL database. The system expects tables for medicines, orders, patients, and prescriptions. Refer to `config/database.js` for the schema structure.
-
-5. **Start the server**
+2. **Create the database** (tables and sample medicines)
    ```bash
-   # Production
-   npm start
-
-   # Development (with auto-reload)
-   npm run dev
+   mysql -u root -p < database/schema.sql
    ```
+   In PowerShell, use: `cmd /c "mysql -u root -p < database\schema.sql"`
 
-6. **Open the app**
+3. **Create your settings file**
+   ```bash
+   cp .env.example .env
+   ```
+   Set `DB_PASSWORD`, and `ADMIN_API_KEY` if you want the staff routes. OpenAI, Twilio, Langfuse and UPI are optional: the app works without them.
 
-   Visit `http://localhost:3000` in your browser.
+   > **Never commit your `.env` file.**
+
+4. **Start the app** and open `http://localhost:3000`
+   ```bash
+   npm start
+   ```
 
 ---
 
@@ -169,44 +126,64 @@ Multi-Agentic-AI-Medical-Shop/
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/order` | Place a medicine order via the agent pipeline |
-| `POST` | `/api/prescription/validate` | Upload and validate a prescription image |
-| `POST` | `/api/chat` | Chat with the AI assistant |
-| `GET`  | `/api/inventory` | Get current inventory status |
-| `POST` | `/api/refill/schedule` | Schedule an automatic refill |
+| `GET`  | `/api/medicines` | List medicines |
+| `POST` | `/api/check-stock` | Stock and price of one medicine |
+| `POST` | `/api/process-message` | Understand a chat message |
+| `POST` | `/api/chat-assistant` | Chat with the AI assistant |
+| `POST` | `/api/scan-medicine` | Find a medicine from a photo of its label |
+| `POST` | `/api/validate-prescription` | Check a prescription image, returns a `prescriptionId` |
+| `POST` | `/api/create-order` | Place an order through the agents |
+
+**Staff routes** need the `x-admin-key` header with your `ADMIN_API_KEY`:
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET`  | `/api/sales-report` | Last 100 orders |
+| `GET`  | `/api/order-trace/:orderId` | What each agent decided |
+| `POST` | `/api/admin/orders/:orderId/paid` | Mark an order as paid |
+| `PUT`  | `/api/medicines/:id/refill-frequency` | Set the refill frequency |
+| `GET`  | `/api/refill-stats` | Reminder totals |
+| `GET`  | `/api/customer/:phone/patterns` | Purchase patterns |
+| `GET`  | `/api/customer/:phone/refill-schedule` | Next expected refills |
+| `GET`  | `/api/customer/:phone/refill-history` | Reminders sent |
+| `POST` | `/api/refill/:id/respond` | Mark a reminder as answered |
+| `GET`  | `/api/admin/upcoming-refills` | Customers due for a refill |
+| `POST` | `/api/admin/trigger-refill-check` | Send due reminders now |
+| `POST` | `/api/admin/toggle-refill-service` | Turn reminders on or off |
 
 ---
 
 ##  Agent Flow
 
-When an order is placed, the `AgentOrchestrator` coordinates the following chain:
+1. **OrderAgent** checks the order details.
+2. **InventoryAgent** finds the medicine and checks stock, expiry date and prescription.
+3. **PaymentAgent** sets up UPI or COD. Orders stay `pending` until staff mark them paid.
 
-1. **OrderAgent** — Validates the order data, checks for required fields
-2. **InventoryAgent** — Verifies stock availability using fuzzy name matching
-3. **PaymentAgent** — Processes the payment and confirms the transaction
-4. **PrescriptionAgent** *(if applicable)* — Validates prescription requirements for restricted medicines
-
-Each step is traced via Langfuse for full observability.
+The price always comes from the database, never from the browser. Each step can be traced in Langfuse.
 
 ---
 
-##  Prescription Validation
+##  Prescription Check
 
-Prescriptions are validated using **Tesseract.js OCR** (`eng.traineddata`). The `PrescriptionValidator` extracts:
-- Patient name
-- Doctor name & registration number
-- Prescribed medicines and dosage
-- Date of prescription
+The image is read with **Tesseract.js OCR**. It is accepted only if it shows:
+- the full medicine name (a similar name is not enough)
+- the same strength, if one is written next to the name
+- a doctor or clinic, and a date
+
+Each accepted prescription works for one order, within one hour.
+
+> This is a demo check. It cannot detect a forged prescription, so a pharmacist must verify it before any medicine is supplied.
 
 ---
 
-##  Testing Auto Refill
+##  Testing
 
 ```bash
-node test-refill.js
+npm test               # all tests
+node test-refill.js    # sample reminder, sends no SMS
 ```
 
-This script simulates the auto-refill service logic without needing a running server.
+The API tests create and delete their own `medical_shop_test` database. They are skipped if MySQL is not running.
 
 ---
 
@@ -214,30 +191,25 @@ This script simulates the auto-refill service logic without needing a running se
 
 | Package | Purpose |
 |---------|---------|
-| `express` | Web server & API routing |
-| `openai` | GPT-based chat and medicine matching |
-| `tesseract.js` | OCR for prescription scanning |
-| `mysql2` | MySQL database connectivity |
-| `twilio` | SMS notifications |
-| `langfuse` | Agent observability & tracing |
-| `natural` | NLP tokenization & stemming |
-| `compromise` | NLP entity recognition |
-| `fuzzball` | Fuzzy medicine name matching |
-| `multer` | File upload handling |
-| `dotenv` | Environment variable management |
+| `express` | Web server and API |
+| `mysql2` | MySQL database |
+| `openai` | Chat and medicine matching |
+| `tesseract.js` | OCR |
+| `natural`, `fuzzball` | Spelling and sound matching for medicine names |
+| `multer` | Image upload |
+| `qrcode` | UPI QR code |
+| `twilio` | SMS |
+| `langfuse` | Agent tracing |
+| `dotenv` | Settings from `.env` |
 
 ---
 
 ##  Security Notes
 
-- Remove the `.env` file from version control and rotate any credentials that were exposed
-- Add `.env` to your `.gitignore` before committing:
-  ```
-  .env
-  node_modules/
-  uploads/
-  ```
-- Consider using environment variable management tools (AWS Secrets Manager, Doppler, etc.) for production deployments
+- `.env` is ignored by Git. If a key was ever committed, replace it.
+- Staff routes stay off until `ADMIN_API_KEY` is set.
+- Uploaded images are kept in memory only and never saved.
+- This is a learning project. Before real use it needs user accounts, HTTPS, rate limiting and a payment gateway.
 
 ---
 
@@ -254,7 +226,7 @@ This script simulates the auto-refill service logic without needing a running se
 
 ##  License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+MIT License.
 
 ---
 

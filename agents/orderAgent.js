@@ -1,61 +1,51 @@
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+
+const MAX_QUANTITY = 1000;
 
 class OrderAgent {
     constructor() {
         this.name = 'OrderAgent';
     }
-    
-    async process(orderData) {
-        // Validate order data
-        const validation = this.validateOrder(orderData);
-        
-        if (!validation.valid) {
-            return {
-                valid: false,
-                message: validation.message,
-                agent: this.name
-            };
+
+    // Checks what the customer sent. Price is never taken from the customer:
+    // the orchestrator sets it from the database.
+    process(orderData) {
+        const error = this.findProblem(orderData);
+        if (error) {
+            return { valid: false, message: error, agent: this.name };
         }
-        
-        // Calculate total amount
-        const totalAmount = orderData.price * orderData.quantity;
-        
-        // Generate order ID
-        const orderId = `ORD_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-        
+
         return {
             valid: true,
-            orderId,
-            medicine: orderData.medicine.toLowerCase(),
-            quantity: parseInt(orderData.quantity),
-            price: parseFloat(orderData.price),
-            totalAmount,
-            userName: orderData.userName,
-            phone: orderData.phone,
-            address: orderData.address,
+            orderId: `ORD_${randomUUID()}`,
+            medicine: orderData.medicine.trim(),
+            quantity: Number(orderData.quantity),
+            userName: orderData.userName.trim(),
+            phone: orderData.phone.replace(/[\s-]/g, ''),
+            address: orderData.address.trim(),
+            paymentMethod: String(orderData.paymentMethod || 'UPI').toUpperCase(),
             agent: this.name,
             timestamp: new Date().toISOString()
         };
     }
-    
-    validateOrder(order) {
-        if (!order.medicine) {
-            return { valid: false, message: 'Medicine name is required' };
+
+    findProblem(order) {
+        const hasText = value => typeof value === 'string' && value.trim() !== '';
+        const quantity = Number(order.quantity);
+
+        if (!hasText(order.medicine)) return 'Medicine name is required';
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+            return `Quantity must be a whole number from 1 to ${MAX_QUANTITY}`;
         }
-        if (!order.quantity || order.quantity <= 0) {
-            return { valid: false, message: 'Valid quantity is required' };
+        if (!hasText(order.userName)) return 'Name is required';
+        if (!hasText(order.phone) || !/^\+?\d{10,15}$/.test(order.phone.replace(/[\s-]/g, ''))) {
+            return 'A valid phone number is required';
         }
-        if (!order.userName || order.userName.trim() === '') {
-            return { valid: false, message: 'Name is required' };
+        if (!hasText(order.address)) return 'Delivery address is required';
+        if (!['UPI', 'COD'].includes(String(order.paymentMethod || 'UPI').toUpperCase())) {
+            return 'Payment method must be UPI or COD';
         }
-        if (!order.phone || order.phone.trim() === '') {
-            return { valid: false, message: 'Phone number is required' };
-        }
-        if (!order.address || order.address.trim() === '') {
-            return { valid: false, message: 'Delivery address is required' };
-        }
-        
-        return { valid: true };
+        return null;
     }
 }
 

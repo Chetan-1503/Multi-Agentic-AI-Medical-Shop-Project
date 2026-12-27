@@ -36,7 +36,7 @@ Rules:
 - Keep replies under 80 words.
 - If user intent is ordering medicine, guide to exact next step based on state.
 - If user asks health-critical questions, advise consulting a doctor.
-- Never provide diagnosis.
+- Never provide diagnosis, and never choose or recommend a medicine for a symptom.
 - Use simple, conversational English.`;
 
             const contextPrompt = `Conversation state: ${state}\nKnown user name: ${userName || 'unknown'}\nCurrent medicine context: ${medicine || 'none'}`;
@@ -92,6 +92,7 @@ Rules:
 - Medicine can include multiple names (brand, generic, combo names, aliases).
 - Return strict JSON only with keys: matched(boolean), canonical(string|null), confidence(number 0-1), reason(string).
 - If uncertain, return matched=false.
+- If the text describes a symptom instead of naming a medicine, return matched=false.
 - Never invent medicine not present in candidates.`
                     },
                     {
@@ -156,7 +157,7 @@ Rules:
                 .map(alias => alias.toLowerCase());
 
             for (const alias of aliases) {
-                if (alias.length > 2 && (query.includes(alias) || alias.includes(query))) {
+                if (alias.length > 3 && ` ${query} `.includes(` ${alias} `)) {
                     return {
                         success: true,
                         matched: true,
@@ -229,15 +230,10 @@ Rules:
                 temperature: 0.7
             });
 
-            const reminderMessage = completion.choices[0].message.content.trim();
+            const reminderMessage = completion?.choices?.[0]?.message?.content?.trim();
+            if (!reminderMessage) return this.getFallbackReminder(customerData);
             
-            return {
-                success: true,
-                message: reminderMessage,
-                customerPhone: customerData.phone,
-                medicineName: customerData.medicineName,
-                generatedBy: 'LLM'
-            };
+            return { success: true, message: reminderMessage, generatedBy: 'LLM' };
 
         } catch (error) {
             console.error('❌ LLM generation error:', error.message);
@@ -245,64 +241,24 @@ Rules:
         }
     }
 
-buildRefillPrompt(customerData) {
-    let urgencyLevel = '';
-    if (customerData.daysUntilRefill <= 0) {
-        urgencyLevel = 'urgent - they are out of medicine';
-    } else if (customerData.daysUntilRefill <= 2) {
-        urgencyLevel = 'important - they have very few days left';
-    } else {
-        urgencyLevel = 'reminder - they have limited supply';
+    describeSupply({ medicineName, daysUntilRefill }) {
+        if (daysUntilRefill <= 0) return `your ${medicineName} has probably run out`;
+        return `you have about ${daysUntilRefill} day${daysUntilRefill === 1 ? '' : 's'} of ${medicineName} left`;
     }
-    
-    return `
-        Create a friendly SMS reminder for medicine refill:
-        
-        Customer: ${customerData.customerName}
-        Medicine: ${customerData.medicineName}
-        Current Status: ${urgencyLevel}
-        Tablets Remaining: ${customerData.tabletsRemaining}
-        Days Until Refill Needed: ${customerData.daysUntilRefill}
-        Daily Consumption: ${customerData.dailyConsumption} tablets
-        Purchase History: ${customerData.totalPurchases} previous purchases
-        
-        The message should:
-        - Be friendly and caring
-        - Mention the medicine name
-        - Indicate urgency level
-        - Suggest refill now
-        - Keep under 160 characters
-        
-        Generate only the SMS message text.
-    `;
-}
 
-getFallbackReminder(customerData) {
-    let urgencyText = '';
-    if (customerData.daysUntilRefill <= 0) {
-        urgencyText = 'You are out of';
-    } else if (customerData.daysUntilRefill === 1) {
-        urgencyText = 'You have only 1 day of';
-    } else {
-        urgencyText = `You have ${customerData.daysUntilRefill} days of`;
+    buildRefillPrompt(customerData) {
+        return `Write one friendly SMS (under 120 characters, no link, no placeholders) to ${customerData.customerName}, `
+            + `saying that ${this.describeSupply(customerData)} and suggesting a refill. `
+            + 'Do not give medical advice. Reply with the SMS text only.';
     }
-    
-    const templates = [
-        `Hi ${customerData.customerName}, ${urgencyText} ${customerData.medicineName} left (${customerData.tabletsRemaining} tablets). Please refill soon. [link]`,
-        `Friendly reminder: Your ${customerData.medicineName} supply is running low. ${urgencyText} supply remaining. Order now: [link]`,
-        `${customerData.customerName}, time to refill your ${customerData.medicineName}. Only ${customerData.tabletsRemaining} tablets left (${customerData.daysUntilRefill} days supply). [link]`
-    ];
-    
-    const randomTemplate = templates[Math.floor(Math.random() * templates.length)];
-    
-    return {
-        success: true,
-        message: randomTemplate,
-        customerPhone: customerData.phone,
-        medicineName: customerData.medicineName,
-        generatedBy: 'Template'
-    };
-}
+
+    getFallbackReminder(customerData) {
+        return {
+            success: true,
+            message: `Hi ${customerData.customerName}, ${this.describeSupply(customerData)}. Please refill soon.`,
+            generatedBy: 'Template'
+        };
+    }
 }
 
 module.exports = LLMService;

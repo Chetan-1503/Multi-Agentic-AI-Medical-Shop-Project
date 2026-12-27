@@ -1,73 +1,35 @@
+const { randomUUID } = require('crypto');
+
+// There is no payment gateway yet, so nothing here can know that money arrived.
+// Every order starts as "pending"; mark it paid only after checking the payment.
 class PaymentAgent {
     constructor() {
         this.name = 'PaymentAgent';
-        this.pendingPayments = new Map();
     }
-    
-    async processPayment(order) {
-        // Simulate payment processing
-        // In real scenario, this would integrate with payment gateway
-        
-        const paymentId = `PAY_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-        const paymentMethod = (order.paymentMethod || 'UPI').toUpperCase();
-        const paymentStatus = paymentMethod === 'COD' ? 'pending' : 'completed';
-        
+
+    processPayment(order) {
         return {
-            paymentId,
+            paymentId: `PAY_${randomUUID()}`,
             amount: order.totalAmount,
             currency: 'INR',
-            status: paymentStatus,
-            method: paymentMethod,
+            status: 'pending',
+            method: order.paymentMethod,
             agent: this.name,
             timestamp: new Date().toISOString()
         };
     }
-    
-    makeDecision(paymentResult) {
-        // Simulate payment verification
-        // In real app, this would check with payment gateway
-        
-        if (!paymentResult.paymentId) {
-            return {
-                approved: false,
-                message: '❌ Payment processing failed',
-                agent: this.name
-            };
-        }
-        
-        // For demo, auto-approve after 5 seconds
-        // In production, this would be based on actual payment confirmation
-        
-        if (paymentResult.method === 'COD') {
-            return {
-                approved: true,
-                message: '✅ COD selected. Payment will be collected on delivery',
-                paymentId: paymentResult.paymentId,
-                amount: paymentResult.amount,
-                method: paymentResult.method,
-                status: paymentResult.status,
-                agent: this.name
-            };
-        }
 
+    makeDecision(payment) {
+        const approved = payment.amount > 0;
         return {
-            approved: true,
-            message: '✅ Payment verified successfully',
-            paymentId: paymentResult.paymentId,
-            amount: paymentResult.amount,
-            method: paymentResult.method,
-            status: paymentResult.status,
+            approved,
+            message: !approved
+                ? '❌ Order amount is not valid'
+                : payment.method === 'COD'
+                    ? '✅ COD selected. Payment will be collected on delivery'
+                    : '✅ UPI selected. Waiting for payment',
+            paymentId: payment.paymentId,
             agent: this.name
-        };
-    }
-    
-    // Simulate payment completion (would be called by webhook in production)
-    confirmPayment(paymentId) {
-        // In real app, this would be called by payment gateway webhook
-        return {
-            confirmed: true,
-            paymentId,
-            status: 'completed'
         };
     }
 }

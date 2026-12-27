@@ -22,7 +22,7 @@ try {
 }
 
 // Create a trace for agent interactions
-const createTrace = async (sessionId, userId = 'anonymous') => {
+const createTrace = async (sessionId) => {
     const traceId = `trace_${Date.now()}_${Math.random().toString(36).substring(7)}`;
     
     try {
@@ -31,7 +31,6 @@ const createTrace = async (sessionId, userId = 'anonymous') => {
                 id: traceId,
                 name: 'pharmacy_agent_chain',
                 sessionId: sessionId,
-                userId: userId,
                 metadata: {
                     timestamp: new Date().toISOString(),
                     environment: process.env.NODE_ENV || 'development'
@@ -46,7 +45,7 @@ const createTrace = async (sessionId, userId = 'anonymous') => {
             return {
                 id: traceId,
                 span: (name, input) => ({
-                    end: (output) => console.log(`Mock span ${name} ended`)
+                    end: () => {}
                 })
             };
         }
@@ -119,4 +118,4 @@ module.exports = {
     createSpan,
     endSpan,
     getTraceUrl
-};
+};

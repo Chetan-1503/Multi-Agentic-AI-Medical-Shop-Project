@@ -1,52 +1,22 @@
+// Shows a sample refill reminder and purchase analysis. Sends no SMS.
 require('dotenv').config();
+const { pool } = require('./config/database');
 const AutoRefillService = require('./services/autoRefillService');
 
-async function testRefill() {
-    console.log('🧪 Testing Auto Refill Service...\n');
-    
-    const refillService = new AutoRefillService();
-    
-    // Test LLM reminder generation
-    console.log('Testing LLM reminder generation:');
-    const testData = {
-        customerName: 'John Doe',
-        medicineName: 'Amoxicillin',
-        daysUntilRefill: 0,
-        lastPurchaseDate: '2024-02-15',
-        phone: '+1234567890'
-    };
-    
-    const reminder = await refillService.llmService.generateRefillReminder(testData);
-    console.log('Generated reminder:', reminder);
-    console.log('\n' + '-'.repeat(50) + '\n');
-    
-    // Test customer pattern analysis
-    console.log('Testing pattern analysis (with sample data):');
-    const sampleOrders = [
-        {
-            medicine_name: 'Amoxicillin',
-            quantity: 1,
-            created_at: '2024-01-15',
-            total_amount: 150
-        },
-        {
-            medicine_name: 'Amoxicillin',
-            quantity: 1,
-            created_at: '2024-02-15',
-            total_amount: 150
-        },
-        {
-            medicine_name: 'Paracetamol',
-            quantity: 2,
-            created_at: '2024-02-20',
-            total_amount: 100
-        }
-    ];
-    
-    const analysis = await refillService.llmService.analyzePurchaseHistory(sampleOrders);
-    console.log('Analysis result:', JSON.stringify(analysis, null, 2));
-    
-    console.log('\n✅ Test complete!');
+async function main() {
+    const refill = new AutoRefillService();
+
+    const reminder = await refill.llmService.generateRefillReminder({
+        customerName: 'Test Customer', medicineName: 'Paracetamol 500mg', daysUntilRefill: 2
+    });
+    console.log('Reminder:', reminder);
+
+    const analysis = refill.analyzePurchaseHistory([
+        { medicine_name: 'Metformin 500mg', quantity: 60, created_at: '2026-01-15', total_amount: 300 },
+        { medicine_name: 'Metformin 500mg', quantity: 60, created_at: '2026-02-14', total_amount: 300 },
+        { medicine_name: 'Paracetamol 500mg', quantity: 10, created_at: '2026-02-20', total_amount: 20 }
+    ]);
+    console.log('Analysis:', JSON.stringify(analysis, null, 2));
 }
 
-testRefill().catch(console.error);
+main().catch(console.error).finally(() => pool.end());
